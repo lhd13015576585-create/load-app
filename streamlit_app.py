@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-3D装柜程序 + 分层二维俯视图 + 工人打印作业单
+3D装柜程序 + 分层二维俯视图 + 工人打印作业单（修复重复ID报错）
 """
 import streamlit as st
 import numpy as np
@@ -389,15 +389,15 @@ if st.session_state.get("has_result"):
     with t1:
         st.info("💡 旋转 3D 图，辅助对照分层图")
         fig3d = create_3d(cont)
-        st.plotly_chart(fig3d, use_container_width=True)
+        st.plotly_chart(fig3d, use_container_width=True, key="fig3d")
 
     with t2:
         st.subheader("分层俯视图（从上往下看）")
         if cont.placed:
             layer_list = get_layers(cont.placed)
-            for z, boxes in layer_list:
+            for idx, (z, boxes) in enumerate(layer_list):
                 fig_layer = draw_layer_plot(cont, z, boxes)
-                st.plotly_chart(fig_layer, use_container_width=True)
+                st.plotly_chart(fig_layer, use_container_width=True, key=f"layer_tab2_{idx}")
         else:
             st.warning("暂无装箱数据")
 
@@ -420,9 +420,6 @@ if st.session_state.get("has_result"):
         else:
             st.warning("没有装入货物")
 
-    with t3:
-        pass
-
     with t4:
         if cont.unfitted:
             data = [{"名称": i.name, "长": i.L, "宽": i.W, "高": i.H} for i in cont.unfitted]
@@ -444,9 +441,9 @@ if st.session_state.get("has_result"):
         """)
         if cont.placed:
             layer_list = get_layers(cont.placed)
-            for z, boxes in layer_list:
+            for idx, (z, boxes) in enumerate(layer_list):
                 fig_layer = draw_layer_plot(cont, z, boxes)
-                st.plotly_chart(fig_layer, use_container_width=True)
+                st.plotly_chart(fig_layer, use_container_width=True, key=f"layer_print_{idx}")
             data_print = [{
                 "顺序": p.order_no,
                 "货品名称": p.name,
@@ -462,4 +459,3 @@ if st.session_state.get("has_result"):
             st.warning("暂无货物")
         st.markdown("---")
         st.markdown("打印：浏览器 `Ctrl + P`，可直接打印或另存为 PDF 发给仓库")
-
