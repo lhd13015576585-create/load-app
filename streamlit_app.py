@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-3D装柜程序 - 40尺标准柜更新为 1180×235×238
+3D装柜程序 - 增加工人打印作业单、装柜顺序表
+柜子尺寸：
+20尺标准柜：580 × 235 × 238
+40尺标准柜：1180 × 235 × 238
+40尺高柜：1180 × 235 × 268
 """
 
 import streamlit as st
@@ -212,15 +216,15 @@ def create_3d(container):
             camera=dict(eye=dict(x=1.8, y=1.8, z=1.3))
         ),
         margin=dict(l=0, r=0, t=60, b=0),
-        height=800,
+        height=700,
         font=dict(family="Microsoft YaHei, SimHei, Arial, sans-serif")
     )
     return fig
 
 
 # ================= UI =================
-st.title("📦 3D 装柜程序")
-st.caption("鼠标左键拖动旋转 · 滚轮缩放 · 右键平移 · 鼠标悬浮箱子查看名称尺寸")
+st.title("📦 3D 装柜程序（带工人打印作业单）")
+st.caption("鼠标左键拖动旋转 · 滚轮缩放 · 右键平移 · 悬浮箱子查看名称尺寸")
 
 with st.sidebar:
     st.header("① 选择柜子")
@@ -335,7 +339,7 @@ if st.session_state.get("has_result"):
     m4.metric("已装件数", len(cont.placed))
     m5.metric("未装件数", len(cont.unfitted))
 
-    t1, t2, t3 = st.tabs(["📊 3D可视化（可拖动）", "📋 装载明细", "⚠️ 未装入"])
+    t1, t2, t3, t4 = st.tabs(["📊 3D可视化（可拖动）", "📋 装载明细", "⚠️ 未装入", "📄 打印作业单"])
 
     with t1:
         st.info("💡 鼠标左键拖动旋转 · 滚轮缩放 · 右键平移 · 悬浮箱子查看名称")
@@ -345,12 +349,14 @@ if st.session_state.get("has_result"):
     with t2:
         if cont.placed:
             data = [{
+                "装柜顺序": idx + 1,
                 "名称": p.name, "X": round(p.x,1), "Y": round(p.y,1), "Z": round(p.z,1),
                 "长": round(p.L,1), "宽": round(p.W,1), "高": round(p.H,1)
-            } for p in sorted(cont.placed, key=lambda x: (x.z, x.y, x.x))]
-            st.dataframe(pd.DataFrame(data), use_container_width=True, height=400)
-            csv = pd.DataFrame(data).to_csv(index=False).encode("utf-8-sig")
-            st.download_button("下载明细CSV", csv, "packing_detail.csv", "text/csv")
+            } for idx, p in enumerate(cont.placed)]
+            df_order = pd.DataFrame(data)
+            st.dataframe(df_order, use_container_width=True, height=400)
+            csv = df_order.to_csv(index=False).encode("utf-8-sig")
+            st.download_button("下载顺序CSV", csv, "packing_order.csv", "text/csv")
         else:
             st.warning("没有装入任何货物")
 
@@ -361,3 +367,28 @@ if st.session_state.get("has_result"):
         else:
             st.success("全部装入成功！")
 
+    with t4:
+        st.markdown("# 📦 装柜作业单（工人现场指引）")
+        st.markdown(f"""
+        **柜子类型：{cont.name}**
+        柜内尺寸：{cont.L} × {cont.W} × {cont.H} cm
+        利用率：{cont.utilization():.1f}%｜合计装入：{len(cont.placed)} 件
+        > 作业提示：按下面【装柜顺序】从第 1 号开始依次摆放，由里向外、由下往上；以 3D 视图作为参考。
+        > 坐标说明：X=柜长方向，Y=柜宽方向，Z=高度（地面为 Z=0）
+        """)
+        if cont.placed:
+            data_print = [{
+                "顺序": idx + 1,
+                "货品名称": p.name,
+                "X位置": round(p.x,1),
+                "Y位置": round(p.y,1),
+                "Z高度": round(p.z,1),
+                "货品长": round(p.L,1),
+                "货品宽": round(p.W,1),
+                "货品高": round(p.H,1)
+            } for idx, p in enumerate(cont.placed)]
+            st.dataframe(pd.DataFrame(data_print), use_container_width=True)
+        else:
+            st.warning("暂无货物")
+        st.markdown("---")
+        st.markdown("操作：浏览器快捷键 Ctrl + P，选择打印机或者另存为PDF。")
