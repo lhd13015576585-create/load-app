@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-3D装柜程序 - 实心箱子 + 显示名称
+3D装柜程序 - 40尺标准柜更新为 1180×235×238
 """
 
 import streamlit as st
@@ -15,9 +15,9 @@ import plotly.graph_objects as go
 st.set_page_config(page_title="3D装柜程序", page_icon="📦", layout="wide")
 
 STANDARD_CONTAINERS = {
-    "20尺标准柜": {"L": 590, "W": 235, "H": 239},
-    "40尺标准柜": {"L": 1203, "W": 235, "H": 239},
-    "40尺高柜": {"L": 1203, "W": 235, "H": 269},
+    "20尺标准柜": {"L": 580, "W": 235, "H": 238},
+    "40尺标准柜": {"L": 1180, "W": 235, "H": 238},
+    "40尺高柜": {"L": 1180, "W": 235, "H": 268},
 }
 
 COLORS = [
@@ -152,14 +152,14 @@ def make_box(x, y, z, l, w, h, color, name):
         x=v[:,0], y=v[:,1], z=v[:,2],
         i=i, j=j, k=k,
         color=color,
-        opacity=1.0,                    # 完全实心
+        opacity=1.0,
         name=name,
         hovertext=f"{name}<br>{l:.0f}×{w:.0f}×{h:.0f}",
         hoverinfo="text",
         flatshading=True,
         showlegend=False,
-        lighting=dict(ambient=0.7, diffuse=0.8, specular=0.2),
-        lightposition=dict(x=1000, y=1000, z=2000)
+        lighting=dict(ambient=0.65, diffuse=0.9, specular=0.3),
+        lightposition=dict(x=1200, y=1200, z=2500)
     )
 
 
@@ -167,7 +167,6 @@ def create_3d(container):
     fig = go.Figure()
     L, W, H = container.L, container.W, container.H
 
-    # 柜子线框
     edges = [
         ([0,L],[0,0],[0,0]), ([L,L],[0,W],[0,0]), ([L,0],[W,W],[0,0]), ([0,0],[W,0],[0,0]),
         ([0,L],[0,0],[H,H]), ([L,L],[0,W],[H,H]), ([L,0],[W,W],[H,H]), ([0,0],[W,0],[H,H]),
@@ -175,15 +174,11 @@ def create_3d(container):
     ]
     for xe, ye, ze in edges:
         fig.add_trace(go.Scatter3d(x=xe, y=ye, z=ze, mode="lines",
-                                   line=dict(color="rgba(60,60,60,0.9)", width=5),
+                                   line=dict(color="#333333", width=6),
                                    showlegend=False, hoverinfo="skip"))
 
-    # 货物箱子 + 名称文字
     for p in container.placed:
-        # 实心箱子
         fig.add_trace(make_box(p.x, p.y, p.z, p.L, p.W, p.H, p.color, p.name))
-
-        # 箱子边线（增强立体感）
         edges_i = [
             ([p.x, p.x+p.L],[p.y, p.y],[p.z, p.z]),
             ([p.x+p.L, p.x+p.L],[p.y, p.y+p.W],[p.z, p.z]),
@@ -200,45 +195,32 @@ def create_3d(container):
         ]
         for xe, ye, ze in edges_i:
             fig.add_trace(go.Scatter3d(x=xe, y=ye, z=ze, mode="lines",
-                                       line=dict(color="rgba(0,0,0,0.45)", width=2),
+                                       line=dict(color="#000000", width=2.2),
                                        showlegend=False, hoverinfo="skip"))
 
-        # 在箱子中心显示名称
-        cx = p.x + p.L / 2
-        cy = p.y + p.W / 2
-        cz = p.z + p.H / 2
-        fig.add_trace(go.Scatter3d(
-            x=[cx], y=[cy], z=[cz],
-            mode="text",
-            text=[p.name],
-            textposition="middle center",
-            textfont=dict(size=11, color="white", family="Microsoft YaHei, SimHei, Arial"),
-            showlegend=False,
-            hoverinfo="skip"
-        ))
-
     fig.update_layout(
-        title=f"{container.name}  |  利用率 {container.utilization():.1f}%  |  已装 {len(container.placed)} 件  |  未装 {len(container.unfitted)} 件",
+        title=dict(text=f"{container.name}  |  利用率 {container.utilization():.1f}%  |  已装 {len(container.placed)} 件  |  未装 {len(container.unfitted)} 件",
+                   font=dict(size=15)),
         scene=dict(
-            xaxis_title="Length (cm)",
-            yaxis_title="Width (cm)",
-            zaxis_title="Height (cm)",
-            xaxis=dict(range=[0, L], backgroundcolor="#f0f0f0"),
-            yaxis=dict(range=[0, W], backgroundcolor="#f0f0f0"),
-            zaxis=dict(range=[0, H], backgroundcolor="#f0f0f0"),
+            xaxis_title=dict(text="Length (cm)", font=dict(size=14)),
+            yaxis_title=dict(text="Width (cm)", font=dict(size=14)),
+            zaxis_title=dict(text="Height (cm)", font=dict(size=14)),
+            xaxis=dict(range=[0, L], backgroundcolor="#f7f7f7", tickfont=dict(size=12)),
+            yaxis=dict(range=[0, W], backgroundcolor="#f7f7f7", tickfont=dict(size=12)),
+            zaxis=dict(range=[0, H], backgroundcolor="#f7f7f7", tickfont=dict(size=12)),
             aspectmode="data",
-            camera=dict(eye=dict(x=1.6, y=1.6, z=1.1))
+            camera=dict(eye=dict(x=1.8, y=1.8, z=1.3))
         ),
-        margin=dict(l=0, r=0, t=50, b=0),
-        height=750,
-        font=dict(family="Microsoft YaHei, SimHei, Arial, sans-serif", size=13)
+        margin=dict(l=0, r=0, t=60, b=0),
+        height=800,
+        font=dict(family="Microsoft YaHei, SimHei, Arial, sans-serif")
     )
     return fig
 
 
 # ================= UI =================
 st.title("📦 3D 装柜程序")
-st.caption("鼠标左键拖动旋转 · 滚轮缩放 · 右键平移")
+st.caption("鼠标左键拖动旋转 · 滚轮缩放 · 右键平移 · 鼠标悬浮箱子查看名称尺寸")
 
 with st.sidebar:
     st.header("① 选择柜子")
@@ -356,7 +338,7 @@ if st.session_state.get("has_result"):
     t1, t2, t3 = st.tabs(["📊 3D可视化（可拖动）", "📋 装载明细", "⚠️ 未装入"])
 
     with t1:
-        st.info("💡 鼠标左键拖动旋转 · 滚轮缩放 · 右键平移 · 箱子上显示名称")
+        st.info("💡 鼠标左键拖动旋转 · 滚轮缩放 · 右键平移 · 悬浮箱子查看名称")
         fig = create_3d(cont)
         st.plotly_chart(fig, use_container_width=True)
 
@@ -378,3 +360,4 @@ if st.session_state.get("has_result"):
             st.dataframe(pd.DataFrame(data), use_container_width=True)
         else:
             st.success("全部装入成功！")
+
