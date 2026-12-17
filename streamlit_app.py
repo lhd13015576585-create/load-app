@@ -1,13 +1,8 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-3D装柜程序 - 增加工人打印作业单、装柜顺序表
-柜子尺寸：
-20尺标准柜：580 × 235 × 238
-40尺标准柜：1180 × 235 × 238
-40尺高柜：1180 × 235 × 268
+3D装柜程序 + 分层二维俯视图 + 工人打印作业单
 """
-
 import streamlit as st
 import numpy as np
 from dataclasses import dataclass
@@ -67,6 +62,7 @@ class Item:
 @dataclass
 class PlacedItem:
     name: str
+    order_no: int
     x: float
     y: float
     z: float
@@ -80,8 +76,8 @@ class Container:
     def __init__(self, L, W, H, name="自定义柜"):
         self.L, self.W, self.H = L, W, H
         self.name = name
-        self.placed = []
-        self.unfitted = []
+        self.placed: List[PlacedItem] = []
+        self.unfitted: List[Item] = []
 
     @property
     def volume(self):
@@ -126,7 +122,7 @@ def pack_items(container, items):
 
     item_list.sort(key=lambda x: x.volume(), reverse=True)
 
-    for item in item_list:
+    for order_idx, item in enumerate(item_list):
         best_pos, best_orient = None, None
         for orient in item.orientations():
             l, w, h = orient
@@ -138,7 +134,15 @@ def pack_items(container, items):
         if best_pos:
             px, py, pz = best_pos
             pl, pw, ph = best_orient
-            container.placed.append(PlacedItem(item.name, px, py, pz, pl, pw, ph, item.color))
+            container.placed.append(
+                PlacedItem(
+                    name=item.name,
+                    order_no=order_idx + 1,
+                    x=px, y=py, z=pz,
+                    L=pl, W=pw, H=ph,
+                    color=item.color
+                )
+            )
         else:
             container.unfitted.append(item)
     return container
@@ -146,19 +150,19 @@ def pack_items(container, items):
 
 def make_box(x, y, z, l, w, h, color, name):
     v = np.array([
-        [x, y, z], [x+l, y, z], [x+l, y+w, z], [x, y+w, z],
-        [x, y, z+h], [x+l, y, z+h], [x+l, y+w, z+h], [x, y+w, z+h]
+        [x, y, z], [x + l, y, z], [x + l, y + w, z], [x, y + w, z],
+        [x, y, z + h], [x + l, y, z + h], [x + l, y + w, z + h], [x, y + w, z + h]
     ])
-    i = [0,0,4,4,0,0,1,1,2,2,3,3]
-    j = [1,2,5,6,1,5,2,6,3,7,0,4]
-    k = [2,3,6,7,5,4,6,5,7,6,4,7]
+    i = [0, 0, 4, 4, 0, 0, 1, 1, 2, 2, 3, 3]
+    j = [1, 2, 5, 6, 1, 5, 2, 6, 3, 7, 0, 4]
+    k = [2, 3, 6, 7, 5, 4, 6, 5, 7, 6, 4, 7]
     return go.Mesh3d(
-        x=v[:,0], y=v[:,1], z=v[:,2],
+        x=v[:, 0], y=v[:, 1], z=v[:, 2],
         i=i, j=j, k=k,
         color=color,
-        opacity=1.0,
+        opacity=0.85,
         name=name,
-        hovertext=f"{name}<br>{l:.0f}×{w:.0f}×{h:.0f}",
+        hovertext=f"{name} 顺序#{name.split('-')[-1]}<br>{l:.0f}×{w:.0f}×{h:.0f}",
         hoverinfo="text",
         flatshading=True,
         showlegend=False,
@@ -172,9 +176,9 @@ def create_3d(container):
     L, W, H = container.L, container.W, container.H
 
     edges = [
-        ([0,L],[0,0],[0,0]), ([L,L],[0,W],[0,0]), ([L,0],[W,W],[0,0]), ([0,0],[W,0],[0,0]),
-        ([0,L],[0,0],[H,H]), ([L,L],[0,W],[H,H]), ([L,0],[W,W],[H,H]), ([0,0],[W,0],[H,H]),
-        ([0,0],[0,0],[0,H]), ([L,L],[0,0],[0,H]), ([L,L],[W,W],[0,H]), ([0,0],[W,W],[0,H]),
+        ([0, L], [0, 0], [0, 0]), ([L, L], [0, W], [0, 0]), ([L, 0], [W, W], [0, 0]), ([0, 0], [W, 0], [0, 0]),
+        ([0, L], [0, 0], [H, H]), ([L, L], [0, W], [H, H]), ([L, 0], [W, W], [H, H]), ([0, 0], [W, 0], [H, H]),
+        ([0, 0], [0, 0], [0, H]), ([L, L], [0, 0], [0, H]), ([L, L], [W, W], [0, H]), ([0, 0], [W, W], [0, H]),
     ]
     for xe, ye, ze in edges:
         fig.add_trace(go.Scatter3d(x=xe, y=ye, z=ze, mode="lines",
@@ -184,47 +188,91 @@ def create_3d(container):
     for p in container.placed:
         fig.add_trace(make_box(p.x, p.y, p.z, p.L, p.W, p.H, p.color, p.name))
         edges_i = [
-            ([p.x, p.x+p.L],[p.y, p.y],[p.z, p.z]),
-            ([p.x+p.L, p.x+p.L],[p.y, p.y+p.W],[p.z, p.z]),
-            ([p.x+p.L, p.x],[p.y+p.W, p.y+p.W],[p.z, p.z]),
-            ([p.x, p.x],[p.y+p.W, p.y],[p.z, p.z]),
-            ([p.x, p.x+p.L],[p.y, p.y],[p.z+p.H, p.z+p.H]),
-            ([p.x+p.L, p.x+p.L],[p.y, p.y+p.W],[p.z+p.H, p.z+p.H]),
-            ([p.x+p.L, p.x],[p.y+p.W, p.y+p.W],[p.z+p.H, p.z+p.H]),
-            ([p.x, p.x],[p.y+p.W, p.y],[p.z+p.H, p.z+p.H]),
-            ([p.x, p.x],[p.y, p.y],[p.z, p.z+p.H]),
-            ([p.x+p.L, p.x+p.L],[p.y, p.y],[p.z, p.z+p.H]),
-            ([p.x+p.L, p.x+p.L],[p.y+p.W, p.y+p.W],[p.z, p.z+p.H]),
-            ([p.x, p.x],[p.y+p.W, p.y+p.W],[p.z, p.z+p.H]),
+            ([p.x, p.x + p.L], [p.y, p.y], [p.z, p.z]),
+            ([p.x + p.L, p.x + p.L], [p.y, p.y + p.W], [p.z, p.z]),
+            ([p.x + p.L, p.x], [p.y + p.W, p.y + p.W], [p.z, p.z]),
+            ([p.x, p.x], [p.y + p.W, p.y], [p.z, p.z]),
+            ([p.x, p.x + p.L], [p.y, p.y], [p.z + p.H, p.z + p.H]),
+            ([p.x + p.L, p.x + p.L], [p.y, p.y + p.W], [p.z + p.H, p.z + p.H]),
+            ([p.x + p.L, p.x], [p.y + p.W, p.y + p.W], [p.z + p.H, p.z + p.H]),
+            ([p.x, p.x], [p.y + p.W, p.y], [p.z + p.H, p.z + p.H]),
+            ([p.x, p.x], [p.y, p.y], [p.z, p.z + p.H]),
+            ([p.x + p.L, p.x + p.L], [p.y, p.y], [p.z, p.z + p.H]),
+            ([p.x + p.L, p.x + p.L], [p.y + p.W, p.y + p.W], [p.z, p.z + p.H]),
+            ([p.x, p.x], [p.y + p.W, p.y + p.W], [p.z, p.z + p.H]),
         ]
         for xe, ye, ze in edges_i:
             fig.add_trace(go.Scatter3d(x=xe, y=ye, z=ze, mode="lines",
-                                       line=dict(color="#000000", width=2.2),
+                                       line=dict(color="#000000", width=1.5),
                                        showlegend=False, hoverinfo="skip"))
 
     fig.update_layout(
         title=dict(text=f"{container.name}  |  利用率 {container.utilization():.1f}%  |  已装 {len(container.placed)} 件  |  未装 {len(container.unfitted)} 件",
                    font=dict(size=15)),
         scene=dict(
-            xaxis_title=dict(text="Length (cm)", font=dict(size=14)),
-            yaxis_title=dict(text="Width (cm)", font=dict(size=14)),
-            zaxis_title=dict(text="Height (cm)", font=dict(size=14)),
+            xaxis_title=dict(text="Length (cm) 柜长", font=dict(size=14)),
+            yaxis_title=dict(text="Width (cm) 柜宽", font=dict(size=14)),
+            zaxis_title=dict(text="Height (cm) 高度", font=dict(size=14)),
             xaxis=dict(range=[0, L], backgroundcolor="#f7f7f7", tickfont=dict(size=12)),
             yaxis=dict(range=[0, W], backgroundcolor="#f7f7f7", tickfont=dict(size=12)),
             zaxis=dict(range=[0, H], backgroundcolor="#f7f7f7", tickfont=dict(size=12)),
             aspectmode="data",
-            camera=dict(eye=dict(x=1.8, y=1.8, z=1.3))
+            camera=dict(eye=dict(x=1.6, y=1.6, z=1.2))
         ),
         margin=dict(l=0, r=0, t=60, b=0),
-        height=700,
+        height=650,
         font=dict(family="Microsoft YaHei, SimHei, Arial, sans-serif")
     )
     return fig
 
 
+def get_layers(placed_list: List[PlacedItem]) -> List[Tuple[float, List[PlacedItem]]]:
+    """按Z起始高度分组分层"""
+    z_vals = sorted(set(round(p.z, 3) for p in placed_list))
+    layers = []
+    for z in z_vals:
+        layer_boxes = [p for p in placed_list if abs(p.z - z) < 1e-3]
+        layers.append((z, layer_boxes))
+    return layers
+
+
+def draw_layer_plot(container, z_base, box_list):
+    L, W = container.L, container.W
+    fig = go.Figure()
+    # 柜子外框
+    fig.add_shape(type="rect", x0=0, y0=0, x1=L, y1=W,
+                  line=dict(color="black", width=3), fillcolor="white")
+    for b in box_list:
+        fig.add_shape(type="rect",
+                      x0=b.x, y0=b.y,
+                      x1=b.x + b.L, y1=b.y + b.W,
+                      line=dict(color="black", width=1.2),
+                      fillcolor=b.color, opacity=0.65)
+        # 文字标注：顺序号 + 名称
+        cx = b.x + b.L / 2
+        cy = b.y + b.W / 2
+        fig.add_annotation(x=cx, y=cy,
+                           text=f"#{b.order_no}<br>{b.name}",
+                           showarrow=False, font=dict(size=9, color="black"),
+                           align="center")
+    fig.update_layout(
+        title=f"分层俯视图｜基准高度 Z = {z_base:.1f} cm",
+        width=900,
+        height=420,
+        xaxis=dict(range=[-10, L + 10], title="柜长 X (cm)"),
+        yaxis=dict(range=[-10, W + 10], title="柜宽 Y (cm)"),
+        annotations=[
+            dict(x=L * 0.95, y=W / 2, text="👉 柜门", showarrow=False, font=dict(size=12)),
+            dict(x=10, y=W / 2, text="柜里面", showarrow=False, font=dict(size=12))
+        ],
+        margin=dict(l=20, r=20, t=40, b=20),
+    )
+    return fig
+
+
 # ================= UI =================
-st.title("📦 3D 装柜程序（带工人打印作业单）")
-st.caption("鼠标左键拖动旋转 · 滚轮缩放 · 右键平移 · 悬浮箱子查看名称尺寸")
+st.title("📦 3D 装柜程序（分层俯视图 + 工人作业单）")
+st.caption("鼠标左键拖动旋转 · 滚轮缩放 · 右键平移")
 
 with st.sidebar:
     st.header("① 选择柜子")
@@ -242,7 +290,6 @@ with st.sidebar:
         st.info(f"内尺寸: {cont_L}×{cont_W}×{cont_H} cm\n体积约 {cont_L*cont_W*cont_H/1e6:.2f} m³")
 
 st.subheader("货物列表")
-
 if "items_df" not in st.session_state:
     st.session_state.items_df = pd.DataFrame([
         {"名称": "纸箱A", "长(cm)": 60, "宽(cm)": 40, "高(cm)": 50, "数量": 12, "旋转方式": "仅水平旋转"},
@@ -259,8 +306,6 @@ with b2:
         st.session_state.items_df = pd.DataFrame([
             {"名称": "纸箱A", "长(cm)": 60, "宽(cm)": 40, "高(cm)": 50, "数量": 15, "旋转方式": "仅水平旋转"},
             {"名称": "纸箱B", "长(cm)": 50, "宽(cm)": 40, "高(cm)": 40, "数量": 10, "旋转方式": "仅水平旋转"},
-            {"名称": "木箱C", "长(cm)": 80, "宽(cm)": 60, "高(cm)": 70, "数量": 3, "旋转方式": "仅水平旋转"},
-            {"名称": "纸箱D", "长(cm)": 45, "宽(cm)": 35, "高(cm)": 30, "数量": 20, "旋转方式": "仅水平旋转"},
         ])
         st.rerun()
 with b3:
@@ -295,16 +340,13 @@ edited_df = st.data_editor(
 st.session_state.temp_df = edited_df
 
 st.divider()
-
 if st.button("🚀 开始装柜", type="primary"):
     df = st.session_state.get("temp_df", st.session_state.items_df).copy()
     st.session_state.items_df = df
-
     df = df.dropna(subset=["名称"])
     if df.empty:
         st.error("请至少添加一件货物")
         st.stop()
-
     items = []
     for _, r in df.iterrows():
         try:
@@ -319,19 +361,16 @@ if st.button("🚀 开始装柜", type="primary"):
         except Exception as e:
             st.error(f"数据错误：{e}")
             st.stop()
-
-    with st.spinner("正在计算装载方案..."):
+    with st.spinner("计算装载 + 生成分层俯视图……"):
         cont = Container(cont_L, cont_W, cont_H, cont_name)
         cont = pack_items(cont, items)
-
     st.session_state.result = cont
     st.session_state.has_result = True
     st.rerun()
 
 if st.session_state.get("has_result"):
     cont = st.session_state.result
-    st.success("计算完成！")
-
+    st.success("✅ 计算完成！")
     m1, m2, m3, m4, m5 = st.columns(5)
     m1.metric("柜子体积", f"{cont.volume/1e6:.2f} m³")
     m2.metric("已装体积", f"{cont.used_volume()/1e6:.2f} m³")
@@ -339,56 +378,88 @@ if st.session_state.get("has_result"):
     m4.metric("已装件数", len(cont.placed))
     m5.metric("未装件数", len(cont.unfitted))
 
-    t1, t2, t3, t4 = st.tabs(["📊 3D可视化（可拖动）", "📋 装载明细", "⚠️ 未装入", "📄 打印作业单"])
+    t1, t2, t3, t4, t5 = st.tabs([
+        "📊 3D可视化",
+        "🗺️ 分层俯视图",
+        "📋 装载顺序明细",
+        "⚠️ 未装入",
+        "📄 打印作业单"
+    ])
 
     with t1:
-        st.info("💡 鼠标左键拖动旋转 · 滚轮缩放 · 右键平移 · 悬浮箱子查看名称")
-        fig = create_3d(cont)
-        st.plotly_chart(fig, use_container_width=True)
+        st.info("💡 旋转 3D 图，辅助对照分层图")
+        fig3d = create_3d(cont)
+        st.plotly_chart(fig3d, use_container_width=True)
 
     with t2:
+        st.subheader("分层俯视图（从上往下看）")
+        if cont.placed:
+            layer_list = get_layers(cont.placed)
+            for z, boxes in layer_list:
+                fig_layer = draw_layer_plot(cont, z, boxes)
+                st.plotly_chart(fig_layer, use_container_width=True)
+        else:
+            st.warning("暂无装箱数据")
+
+    with t3:
         if cont.placed:
             data = [{
-                "装柜顺序": idx + 1,
-                "名称": p.name, "X": round(p.x,1), "Y": round(p.y,1), "Z": round(p.z,1),
-                "长": round(p.L,1), "宽": round(p.W,1), "高": round(p.H,1)
-            } for idx, p in enumerate(cont.placed)]
+                "装柜顺序": p.order_no,
+                "名称": p.name,
+                "X": round(p.x, 1),
+                "Y": round(p.y, 1),
+                "Z": round(p.z, 1),
+                "长": round(p.L, 1),
+                "宽": round(p.W, 1),
+                "高": round(p.H, 1)
+            } for p in cont.placed]
             df_order = pd.DataFrame(data)
             st.dataframe(df_order, use_container_width=True, height=400)
             csv = df_order.to_csv(index=False).encode("utf-8-sig")
             st.download_button("下载顺序CSV", csv, "packing_order.csv", "text/csv")
         else:
-            st.warning("没有装入任何货物")
+            st.warning("没有装入货物")
 
     with t3:
+        pass
+
+    with t4:
         if cont.unfitted:
             data = [{"名称": i.name, "长": i.L, "宽": i.W, "高": i.H} for i in cont.unfitted]
             st.dataframe(pd.DataFrame(data), use_container_width=True)
         else:
             st.success("全部装入成功！")
 
-    with t4:
+    with t5:
         st.markdown("# 📦 装柜作业单（工人现场指引）")
         st.markdown(f"""
         **柜子类型：{cont.name}**
         柜内尺寸：{cont.L} × {cont.W} × {cont.H} cm
         利用率：{cont.utilization():.1f}%｜合计装入：{len(cont.placed)} 件
-        > 作业提示：按下面【装柜顺序】从第 1 号开始依次摆放，由里向外、由下往上；以 3D 视图作为参考。
-        > 坐标说明：X=柜长方向，Y=柜宽方向，Z=高度（地面为 Z=0）
+        > 作业指引：
+        > 1. 对照【分层俯视图】，从 Z=0 底层开始，一层一层往上堆放
+        > 2. 图上 # 数字 = 装柜先后顺序，先放编号小的
+        > 3. 方向：左边是柜子最里面，右边是柜门
+        > 4. 坐标：X=柜长方向，Y=柜宽方向，Z=离地高度
         """)
         if cont.placed:
+            layer_list = get_layers(cont.placed)
+            for z, boxes in layer_list:
+                fig_layer = draw_layer_plot(cont, z, boxes)
+                st.plotly_chart(fig_layer, use_container_width=True)
             data_print = [{
-                "顺序": idx + 1,
+                "顺序": p.order_no,
                 "货品名称": p.name,
-                "X位置": round(p.x,1),
-                "Y位置": round(p.y,1),
-                "Z高度": round(p.z,1),
-                "货品长": round(p.L,1),
-                "货品宽": round(p.W,1),
-                "货品高": round(p.H,1)
-            } for idx, p in enumerate(cont.placed)]
+                "X位置": round(p.x, 1),
+                "Y位置": round(p.y, 1),
+                "Z高度": round(p.z, 1),
+                "货品长": round(p.L, 1),
+                "货品宽": round(p.W, 1),
+                "货品高": round(p.H, 1)
+            } for p in cont.placed]
             st.dataframe(pd.DataFrame(data_print), use_container_width=True)
         else:
             st.warning("暂无货物")
         st.markdown("---")
-        st.markdown("操作：浏览器快捷键 Ctrl + P，选择打印机或者另存为PDF。")
+        st.markdown("打印：浏览器 `Ctrl + P`，可直接打印或另存为 PDF 发给仓库")
+
